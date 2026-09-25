@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+    width="390"
+    height="844"
+    viewBox="0 0 390 844">
+
+  <!-- White Background -->
+  <rect
+      x="0"
+      y="0"
+      width="390"
+      height="844"
+      rx="20"
+      ry="20"
+      fill="#FFFFFF"/>
+
+  <!-- Bottom Blue Area -->
+  <path
+      d="
+        M0 435
+        C80 505 310 505 390 435
+        L390 844
+        L0 844
+        Z"
+      fill="#BFEAFF"/>
+
+  <!-- Light Wave (Overlaps the blue completely) -->
+  <path
+      d="
+        M0 365
+        C80 445 310 445 390 365
+        L390 495
+        C310 565 80 565 0 495
+        Z"
+      fill="#EAF7FF"/>
+
+</svg>
