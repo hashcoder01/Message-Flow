@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:messageflow/Screens/welcomeScreen.dart';
 
+import 'ChatHome.dart';
+
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    Future.delayed(Duration(seconds: 3), () =>
+    Future.delayed(Duration(seconds: 2), () =>
         Navigator.pushReplacement(
-            context,MaterialPageRoute(builder: (context) => welcomeScreen())));
+            context,MaterialPageRoute(builder: (context) => ChatHomeScreen())));
     return Scaffold(
       body: SafeArea(
         child: Center(

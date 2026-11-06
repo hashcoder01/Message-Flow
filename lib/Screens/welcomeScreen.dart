@@ -8,7 +8,7 @@ class welcomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Future.delayed(Duration(seconds: 3), () =>
+    Future.delayed(Duration(seconds: 1), () =>
         Navigator.pushReplacement(
             context, MaterialPageRoute(builder: (context) => IntroScreen())));
     return Scaffold(

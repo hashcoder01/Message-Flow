@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'LoginScreen.dart';
+import 'ChatHome.dart';
+
 
 /// Replace the existing `lib/Screens/introScreen.dart` with this file.
 ///
@@ -26,33 +27,33 @@ class _IntroScreenState extends State<IntroScreen> {
   static const _pages = <_OnboardingPageData>[
     _OnboardingPageData(
       imageAsset: 'assets/images/intro1.png',
-      imageWidth: 280,
-      imageHeight: 250,
-      topMargin: 120,
+      imageWidth: 240,
+      imageHeight: 210,
+      topMargin: 75,
       title: 'Group Chatting',
       description: 'Connect with multiple members in group chats.',
     ),
     _OnboardingPageData(
       imageAsset: 'assets/images/intro2.png',
-      imageWidth: 260,
-      imageHeight: 250,
-      topMargin: 120,
+      imageWidth: 225,
+      imageHeight: 210,
+      topMargin: 75,
       title: 'Video And Voice Calls',
       description: 'Instantly connect via video and voice calls.',
     ),
     _OnboardingPageData(
       imageAsset: 'assets/images/intro3.png',
-      imageWidth: 280,
-      imageHeight: 250,
-      topMargin: 100,
+      imageWidth: 240,
+      imageHeight: 210,
+      topMargin: 65,
       title: 'Message Encryption',
       description: 'Ensure privacy with encrypted messages.',
     ),
     _OnboardingPageData(
       imageAsset: 'assets/images/intro4.png',
-      imageWidth: 280,
-      imageHeight: 250,
-      topMargin: 100,
+      imageWidth: 240,
+      imageHeight: 210,
+      topMargin: 65,
       title: 'Cross-Platform Compatibility',
       description: 'Access chats on any device seamlessly.',
     ),
@@ -71,7 +72,7 @@ class _IntroScreenState extends State<IntroScreen> {
     if (_currentPage == _pages.length - 1) {
       Navigator.of(
         context,
-      ).pushReplacement(MaterialPageRoute(builder: (_) => const LoginScreen()));
+      ).pushReplacement(MaterialPageRoute(builder: (_) => const ChatHomeScreen()));
       return;
     }
 
@@ -84,7 +85,7 @@ class _IntroScreenState extends State<IntroScreen> {
   void _skip() {
     Navigator.of(
       context,
-    ).pushReplacement(MaterialPageRoute(builder: (_) => const LoginScreen()));
+      ).pushReplacement(MaterialPageRoute(builder: (_) => const ChatHomeScreen()));
   }
 
   @override
@@ -173,18 +174,19 @@ class OnboardingBackgroundPainter extends CustomPainter {
   }
 
   Path _mainCurve(Size size) {
+    // Mirrored control points make the left and right sides symmetrical.
     final path = Path()..moveTo(0, size.height * .585);
     path.quadraticBezierTo(
-      size.width * .21,
-      size.height * .715,
-      size.width * .52,
-      size.height * .690,
+      size.width * .25,
+      size.height * .640,
+      size.width * .5,
+      size.height * .640,
     );
     path.quadraticBezierTo(
-      size.width * .83,
-      size.height * .675,
+      size.width * .75,
+      size.height * .640,
       size.width,
-      size.height * .545,
+      size.height * .585,
     );
     path
       ..lineTo(size.width, size.height)
@@ -194,40 +196,37 @@ class OnboardingBackgroundPainter extends CustomPainter {
   }
 
   Path _secondaryBand(Size size) {
-    // Its top follows the same organic character as the main curve; the lower
-    // edge meets the main blue shape, making this a filled layer rather than a
-    // stroke or a straight border.
+    // Keep the lighter band evenly spaced and symmetrical with the blue curve.
     final path = Path()..moveTo(0, size.height * .495);
     path.quadraticBezierTo(
-      size.width * .22,
-      size.height * .635,
-      size.width * .52,
-      size.height * .610,
+      size.width * .25,
+      size.height * .550,
+      size.width * .5,
+      size.height * .550,
     );
     path.quadraticBezierTo(
-      size.width * .83,
-      size.height * .595,
+      size.width * .75,
+      size.height * .550,
       size.width,
-      size.height * .455,
+      size.height * .495,
     );
     path
-      ..lineTo(size.width, size.height * .545)
+      ..lineTo(size.width, size.height * .585)
       ..quadraticBezierTo(
-        size.width * .83,
-        size.height * .675,
-        size.width * .52,
-        size.height * .690,
+        size.width * .75,
+        size.height * .640,
+        size.width * .5,
+        size.height * .640,
       )
       ..quadraticBezierTo(
-        size.width * .21,
-        size.height * .715,
+        size.width * .25,
+        size.height * .640,
         0,
         size.height * .585,
       )
       ..close();
     return path;
   }
-
   @override
   bool shouldRepaint(covariant OnboardingBackgroundPainter oldDelegate) {
     return oldDelegate.isDark != isDark ||
@@ -256,7 +255,7 @@ class OnboardingPage extends StatelessWidget {
         // make any intro image larger/smaller without changing the layout.
         // On small screens they contract before content can overflow.
         final topMargin = data.topMargin
-            .clamp(28.0, constraints.maxHeight * .28)
+            .clamp(24.0, constraints.maxHeight * .24)
             .toDouble();
         final safeImageHeight = (constraints.maxHeight - topMargin - 92)
             .clamp(72.0, data.imageHeight)
@@ -342,7 +341,7 @@ class _OnboardingControls extends StatelessWidget {
             Row(
               children: List.generate(
                 pageCount,
-                (index) => AnimatedContainer(
+                    (index) => AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   curve: Curves.easeOut,
                   width: 9,
@@ -424,3 +423,5 @@ class _OnboardingPageData {
   final String title;
   final String description;
 }
+
+
