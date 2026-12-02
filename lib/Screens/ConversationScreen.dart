@@ -1,4 +1,7 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:messageflow/Adapter/ChatAdapter.dart';
 
 class ConversationScreen extends StatefulWidget {
   const ConversationScreen({
@@ -7,12 +10,16 @@ class ConversationScreen extends StatefulWidget {
     required this.initials,
     required this.avatarColor,
     this.isGroup = false,
+    this.peerUid,
+    this.conversationId,
   });
 
   final String name;
   final String initials;
   final Color avatarColor;
   final bool isGroup;
+  final String? peerUid;
+  final String? conversationId;
 
   @override
   State<ConversationScreen> createState() => _ConversationScreenState();
@@ -24,6 +31,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  final ChatAdapter _chatAdapter = ChatAdapter();
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _messagesStream;
+  bool _sending = false;
 
   final List<ChatMessage> _messages = [
     const ChatMessage(
@@ -47,6 +57,15 @@ class _ConversationScreenState extends State<ConversationScreen> {
       isSent: true,
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    final conversationId = widget.conversationId;
+    if (conversationId != null) {
+      _messagesStream = _chatAdapter.watchMessages(conversationId);
+    }
+  }
 
   @override
   void dispose() {
@@ -128,48 +147,96 @@ class _ConversationScreenState extends State<ConversationScreen> {
       ),
       body: Column(
         children: [
-          Expanded(
-            child: ListView.builder(
-              controller: _scrollController,
-              padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
-              itemCount: _messages.length + 1,
-              itemBuilder: (context, index) {
-                if (index == 0) {
-                  return const Center(
-                    child: Padding(
-                      padding: EdgeInsets.only(bottom: 16),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.all(Radius.circular(18)),
-                        ),
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 7,
-                          ),
-                          child: Text(
-                            'Today',
-                            style: TextStyle(
-                              color: Color(0xFF78889A),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }
-
-                final message = _messages[index - 1];
-                return _buildMessageBubble(context, message);
-              },
-            ),
-          ),
+          Expanded(child: _buildMessages()),
           _buildComposer(context),
         ],
       ),
+    );
+  }
+
+  Widget _buildMessages() {
+    final stream = _messagesStream;
+    if (stream == null) return _buildMessageList(_messages);
+
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: stream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'Could not load messages. Check that the latest Firestore rules are published.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Color(0xFF78889A), height: 1.4),
+              ),
+            ),
+          );
+        }
+        if (!snapshot.hasData) {
+          return const Center(
+            child: CircularProgressIndicator(color: Color(0xFF1764B1)),
+          );
+        }
+
+        final currentUid = FirebaseAuth.instance.currentUser?.uid;
+        final messages = snapshot.data!.docs.map((document) {
+          final data = document.data();
+          final timestamp = data['createdAt'];
+          final time = timestamp is Timestamp
+              ? TimeOfDay.fromDateTime(timestamp.toDate()).format(context)
+              : '';
+          return ChatMessage(
+            text: data['text'] as String? ?? '',
+            time: time,
+            isSent: data['senderUid'] == currentUid,
+          );
+        }).toList();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!_scrollController.hasClients) return;
+          _scrollController.animateTo(
+            _scrollController.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+          );
+        });
+        return _buildMessageList(messages);
+      },
+    );
+  }
+
+  Widget _buildMessageList(List<ChatMessage> messages) {
+    return ListView.builder(
+      controller: _scrollController,
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+      itemCount: messages.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: 16),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.all(Radius.circular(18)),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  child: Text(
+                    'Today',
+                    style: TextStyle(
+                      color: Color(0xFF78889A),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+        return _buildMessageBubble(context, messages[index - 1]);
+      },
     );
   }
 
@@ -291,17 +358,27 @@ class _ConversationScreenState extends State<ConversationScreen> {
               color: _blue,
               shape: const CircleBorder(),
               child: IconButton(
-                tooltip: _messageController.text.trim().isEmpty ? 'Voice message' : 'Send',
-                onPressed: _messageController.text.trim().isEmpty
+                tooltip: _messageController.text.trim().isEmpty
+                    ? 'Voice message'
+                    : 'Send',
+                onPressed: _sending || _messageController.text.trim().isEmpty
                     ? () {}
                     : _sendMessage,
-                icon: Icon(
-                  _messageController.text.trim().isEmpty
-                      ? Icons.mic_none_rounded
-                      : Icons.send_rounded,
-                  color: Colors.white,
-                  size: 20,
-                ),
+                icon: _sending
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Icon(
+                        _messageController.text.trim().isEmpty
+                            ? Icons.mic_none_rounded
+                            : Icons.send_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
               ),
             ),
           ],
@@ -310,9 +387,31 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
-  void _sendMessage() {
+  Future<void> _sendMessage() async {
     final text = _messageController.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || _sending) return;
+
+    final conversationId = widget.conversationId;
+    if (conversationId != null) {
+      setState(() => _sending = true);
+      try {
+        await _chatAdapter.sendMessage(
+          conversationId: conversationId,
+          text: text,
+        );
+        if (!mounted) return;
+        _messageController.clear();
+        setState(() {});
+      } catch (_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not send this message. Try again.')),
+        );
+      } finally {
+        if (mounted) setState(() => _sending = false);
+      }
+      return;
+    }
 
     setState(() {
       _messages.add(

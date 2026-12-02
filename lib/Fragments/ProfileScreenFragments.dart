@@ -1,3 +1,4 @@
+import 'package:messageflow/Adapter/FirebaseAuthAdapter.dart';
 import 'package:flutter/material.dart';
 
 class ProfileScreenFragments extends StatelessWidget {
@@ -83,8 +84,9 @@ class ProfileScreenFragments extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               child: ListView.builder(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                itemCount: _options.length,
+                itemCount: _options.length + 1,
                 itemBuilder: (context, index) {
+                  if (index == _options.length) return _buildSignOutTile();
                   final option = _options[index];
                   return _buildOptionTile(option);
                 },
@@ -238,9 +240,9 @@ class ProfileScreenFragments extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Flexible(
+            Flexible(
               child: Text(
-                'Your Name',
+                FirebaseAuthAdapter().currentUser?.displayName ?? 'Your Name',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -261,8 +263,7 @@ class ProfileScreenFragments extends StatelessWidget {
             ),
           ],
         ),
-        const Text(
-          '@messageflow_user',
+        Text(FirebaseAuthAdapter().currentUser?.email ?? '@messageflow_user',
           style: TextStyle(color: _secondaryColor, fontSize: 13),
         ),
         const SizedBox(height: 14),
@@ -321,6 +322,34 @@ class ProfileScreenFragments extends StatelessWidget {
     );
   }
 
+  Widget _buildSignOutTile() {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+      leading: const Icon(
+        Icons.logout_rounded,
+        color: Color(0xFFD94A5B),
+        size: 22,
+      ),
+      title: const Text(
+        'Log out',
+        style: TextStyle(
+          color: Color(0xFFD94A5B),
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      subtitle: const Padding(
+        padding: EdgeInsets.only(top: 3),
+        child: Text(
+          'Sign out of this device',
+          style: TextStyle(color: _secondaryColor, fontSize: 12),
+        ),
+      ),
+      onTap: () async {
+        await FirebaseAuthAdapter().signOut();
+      },
+    );
+  }
 }
 
 class ProfileOption {

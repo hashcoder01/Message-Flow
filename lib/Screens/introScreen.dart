@@ -276,7 +276,7 @@ class OnboardingPage extends StatelessWidget {
                 child: Image.asset(
                   data.imageAsset,
                   fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
                 ),
               ),
               const SizedBox(height: 10),

@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "628558342853",
+    "firebase_url": "https://message-flow-6ee1b-default-rtdb.firebaseio.com",
+    "project_id": "message-flow-6ee1b",
+    "storage_bucket": "message-flow-6ee1b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:628558342853:android:612553a3d695fa65bf5eac",
+        "android_client_info": {
+          "package_name": "com.example.messageflow"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "628558342853-id12ukgqva8u1tbjqm587brrn9j1bm9u.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.messageflow",
+            "certificate_hash": "e460e0c41d4c67ca8428924a861dcb4c25c1d591"
+          }
+        },
+        {
+          "client_id": "628558342853-ncagh759mv7akd2j0mifcus1vmu878i9.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCPmM8YAHIcACXcfL16SNIWOO0akFFumvs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "628558342853-ncagh759mv7akd2j0mifcus1vmu878i9.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

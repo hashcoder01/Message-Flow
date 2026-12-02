@@ -1,0 +1,182 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function owns(uid) { return signedIn() && request.auth.uid == uid; }
+    function usernamePath(username) {
+      return /databases/$(database)/documents/usernames/$(username);
+    }
+    function friendRequestPath(requestId) {
+      return /databases/$(database)/documents/friend_requests/$(requestId);
+    }
+    function friendshipPath(friendshipId) {
+      return /databases/$(database)/documents/friendships/$(friendshipId);
+    }
+    function chatPath(chatId) {
+      return /databases/$(database)/documents/chats/$(chatId);
+    }
+    function validUsername(username) {
+      return username is string
+        && username.matches('^[a-z0-9._]{3,20}$')
+        && !username.matches('^\\.')
+        && !username.matches('.*\\.$')
+        && !username.matches('.*\\.\\..*');
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn();
+      allow create: if owns(userId)
+        && request.resource.data.keys().hasOnly(['uid', 'displayName', 'username', 'usernameLower', 'createdAt', 'updatedAt'])
+        && request.resource.data.uid == userId
+        && request.resource.data.displayName is string
+        && ((request.resource.data.username == '' && request.resource.data.usernameLower == '')
+          || (validUsername(request.resource.data.username)
+            && request.resource.data.usernameLower == request.resource.data.username
+            && existsAfter(usernamePath(request.resource.data.usernameLower))
+            && getAfter(usernamePath(request.resource.data.usernameLower)).data.uid == userId));
+      allow update: if owns(userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'username', 'usernameLower', 'updatedAt'])
+        && ((request.resource.data.username == '' && request.resource.data.usernameLower == '')
+          || (validUsername(request.resource.data.username)
+            && request.resource.data.username == request.resource.data.usernameLower
+            && existsAfter(usernamePath(request.resource.data.usernameLower))
+            && getAfter(usernamePath(request.resource.data.usernameLower)).data.uid == userId));
+    }
+
+    match /user_private/{userId} {
+      allow read, write: if owns(userId);
+    }
+
+    match /usernames/{username} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.usernameLower == username;
+      allow update, delete: if false;
+    }
+
+    match /friendships/{friendshipId} {
+      allow read: if signedIn()
+        && request.auth.uid in resource.data.memberUids;
+      // A transaction may check for the friendship before creating it.
+      // Allow reads of a missing document only; existing records remain member-only.
+      allow get: if signedIn() && !exists(friendshipPath(friendshipId));
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll([
+          'friendshipId', 'memberUids', 'acceptedBy', 'acceptedRequestId', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'friendshipId', 'memberUids', 'acceptedBy', 'acceptedRequestId', 'createdAt'
+        ])
+        && request.resource.data.friendshipId == friendshipId
+        && request.resource.data.memberUids is list
+        && request.resource.data.memberUids.size() == 2
+        && request.resource.data.memberUids[0] < request.resource.data.memberUids[1]
+        && request.resource.data.memberUids[0] != request.resource.data.memberUids[1]
+        && friendshipId == request.resource.data.memberUids[0]
+          + '_' + request.resource.data.memberUids[1]
+        && request.resource.data.memberUids.hasAny([request.auth.uid])
+        && request.resource.data.acceptedBy == request.auth.uid
+        && request.resource.data.acceptedRequestId is string
+        && exists(friendRequestPath(request.resource.data.acceptedRequestId))
+        && get(friendRequestPath(request.resource.data.acceptedRequestId)).data.status == 'pending'
+        && get(friendRequestPath(request.resource.data.acceptedRequestId)).data.toUid == request.auth.uid
+        && get(friendRequestPath(request.resource.data.acceptedRequestId)).data.fromUid
+          == (request.resource.data.memberUids[0] == request.auth.uid
+            ? request.resource.data.memberUids[1]
+            : request.resource.data.memberUids[0])
+        && request.resource.data.acceptedRequestId
+          == get(friendRequestPath(request.resource.data.acceptedRequestId)).data.fromUid
+            + '_' + get(friendRequestPath(request.resource.data.acceptedRequestId)).data.toUid;
+      allow update, delete: if false;
+    }
+
+    match /chats/{chatId} {
+      allow read: if signedIn()
+        && request.auth.uid in resource.data.memberUids;
+      // Opening a friend chat checks for a chat document before the first message.
+      allow get: if signedIn() && !exists(chatPath(chatId));
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll([
+          'conversationId', 'memberUids', 'memberNames', 'createdBy', 'createdAt',
+          'updatedAt', 'lastMessage', 'lastMessageAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'conversationId', 'memberUids', 'memberNames', 'createdBy', 'createdAt',
+          'updatedAt', 'lastMessage', 'lastMessageAt', 'lastMessageSenderUid'
+        ])
+        && request.resource.data.conversationId == chatId
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.memberUids is list
+        && request.resource.data.memberUids.size() == 2
+        && request.auth.uid in request.resource.data.memberUids
+        && request.resource.data.memberNames is map
+        && request.resource.data.lastMessage is string
+        && exists(friendshipPath(chatId))
+        && get(friendshipPath(chatId)).data.memberUids == request.resource.data.memberUids;
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.memberUids
+        && exists(friendshipPath(chatId))
+        && get(friendshipPath(chatId)).data.memberUids == resource.data.memberUids
+        && request.resource.data.memberUids == resource.data.memberUids
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'memberNames', 'lastMessage', 'lastMessageAt', 'lastMessageSenderUid', 'updatedAt'
+        ])
+        && request.resource.data.memberNames is map
+        && request.resource.data.updatedAt is timestamp
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastMessage'])
+          || (request.resource.data.lastMessage is string
+            && request.resource.data.lastMessage.size() <= 4000
+            && request.resource.data.lastMessageSenderUid == request.auth.uid
+            && request.resource.data.lastMessageAt is timestamp));
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if signedIn()
+          && exists(chatPath(chatId))
+          && request.auth.uid in get(chatPath(chatId)).data.memberUids;
+        allow create: if signedIn()
+          && request.resource.data.keys().hasAll(['text', 'senderUid', 'senderName', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['text', 'senderUid', 'senderName', 'createdAt'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 4000
+          && request.resource.data.senderUid == request.auth.uid
+          && request.resource.data.senderName is string
+          && request.resource.data.createdAt is timestamp
+          && exists(chatPath(chatId))
+          && request.auth.uid in get(chatPath(chatId)).data.memberUids
+          && exists(friendshipPath(chatId))
+          && get(friendshipPath(chatId)).data.memberUids == get(chatPath(chatId)).data.memberUids;
+        allow update, delete: if false;
+      }
+    }
+
+    match /friend_requests/{requestId} {
+      allow read: if signedIn()
+        && (resource.data.fromUid == request.auth.uid
+          || resource.data.toUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll(['fromUid', 'toUid', 'fromName', 'fromUsername', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['fromUid', 'toUid', 'fromName', 'fromUsername', 'status', 'createdAt'])
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.fromName is string
+        && request.resource.data.fromUsername is string
+        && request.resource.data.status == 'pending'
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && exists(/databases/$(database)/documents/users/$(request.resource.data.toUid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.displayName == request.resource.data.fromName
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.usernameLower == request.resource.data.fromUsername;
+      allow update: if false;
+      allow delete: if signedIn()
+        && resource.data.status == 'pending'
+        && (resource.data.fromUid == request.auth.uid
+          || resource.data.toUid == request.auth.uid);
+    }
+  }
+}

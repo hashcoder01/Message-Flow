@@ -3,6 +3,8 @@ import 'package:messageflow/Fragments/CallScreenFragment.dart';
 import 'package:messageflow/Fragments/ChatScreenFragment.dart';
 import 'package:messageflow/Fragments/ProfileScreenFragments.dart';
 import 'package:messageflow/Fragments/UsersFragment.dart';
+import 'package:messageflow/Models/ChatConversation.dart';
+import 'package:messageflow/Screens/CreateGroupScreen.dart';
 
 class ChatHomeScreen extends StatefulWidget {
   const ChatHomeScreen({super.key});
@@ -15,6 +17,9 @@ class _ChatHomeScreenState extends State<ChatHomeScreen> {
   static const Color _blue = Color(0xFF1764B1);
 
   int _selectedIndex = 0;
+  int _chatTab = 0;
+  bool _plusMenuOpen = false;
+  final List<ChatConversation> _createdGroups = [];
   bool _searchOpen = false;
   String _searchQuery = '';
 
@@ -34,7 +39,12 @@ class _ChatHomeScreenState extends State<ChatHomeScreen> {
         child: IndexedStack(
           index: _selectedIndex,
           children: [
-            ChatScreenFragment(searchQuery: _searchQuery),
+            ChatScreenFragment(
+              searchQuery: _searchQuery,
+              initialTab: _chatTab,
+              createdGroups: _createdGroups,
+              onTabChanged: (index) => _chatTab = index,
+            ),
             UsersFragment(searchQuery: _searchQuery),
             CallScreenFragment(searchQuery: _searchQuery),
             const ProfileScreenFragments(),
@@ -131,19 +141,7 @@ class _ChatHomeScreenState extends State<ChatHomeScreen> {
             onPressed: _toggleSearch,
             icon: Icon(_searchOpen ? Icons.close : Icons.search),
           ),
-        if (_selectedIndex == 0)
-          IconButton(
-            tooltip: 'Find a user to chat with',
-            onPressed: () {
-              setState(() {
-                _selectedIndex = 1;
-                _searchOpen = false;
-                _searchQuery = '';
-                _searchController.clear();
-              });
-            },
-            icon: const Icon(Icons.add),
-          ),
+        if (_selectedIndex == 0) _buildPlusMenu(),
         if (_selectedIndex == 2)
           PopupMenuButton<String>(
             tooltip: 'More call options',
@@ -156,6 +154,100 @@ class _ChatHomeScreenState extends State<ChatHomeScreen> {
     );
   }
 
+  Widget _buildPlusMenu() {
+    return PopupMenuButton<String>(
+      tooltip: 'Create',
+      onOpened: () => setState(() => _plusMenuOpen = true),
+      onCanceled: () {
+        if (mounted) setState(() => _plusMenuOpen = false);
+      },
+      onSelected: _handlePlusMenuSelection,
+      position: PopupMenuPosition.under,
+      offset: const Offset(0, 8),
+      color: Colors.white,
+      surfaceTintColor: Colors.white,
+      elevation: 10,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      icon: Icon(_plusMenuOpen ? Icons.close_rounded : Icons.add_rounded),
+      itemBuilder: (context) => [
+        const PopupMenuItem<String>(
+          value: 'friend',
+          height: 46,
+          child: SizedBox(
+            width: 175,
+            child: Row(
+              children: [
+                Icon(
+                  Icons.person_add_alt_1_outlined,
+                  color: Color(0xFF8793A2),
+                  size: 18,
+                ),
+                SizedBox(width: 12),
+                Text(
+                  'Add Friend',
+                  style: TextStyle(
+                    color: Color(0xFF202637),
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const PopupMenuItem<String>(
+          value: 'group',
+          height: 46,
+          child: SizedBox(
+            width: 175,
+            child: Row(
+              children: [
+                Icon(
+                  Icons.groups_outlined,
+                  color: Color(0xFF8793A2),
+                  size: 18,
+                ),
+                SizedBox(width: 12),
+                Text(
+                  'Create Group',
+                  style: TextStyle(
+                    color: Color(0xFF202637),
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _handlePlusMenuSelection(String action) {
+    setState(() {
+      _plusMenuOpen = false;
+      _searchOpen = false;
+      _searchQuery = '';
+      _searchController.clear();
+      if (action == 'friend') _selectedIndex = 1;
+    });
+
+    if (action == 'group') _openCreateGroup();
+  }
+
+  Future<void> _openCreateGroup() async {
+    final group = await Navigator.of(context).push<ChatConversation>(
+      MaterialPageRoute<ChatConversation>(
+        builder: (_) => CreateGroupScreen(users: UsersFragment.sampleUsers),
+      ),
+    );
+
+    if (!mounted || group == null) return;
+    setState(() {
+      _createdGroups.add(group);
+      _selectedIndex = 0;
+      _chatTab = 1;
+    });
+  }
   void _toggleSearch() {
     setState(() {
       _searchOpen = !_searchOpen;

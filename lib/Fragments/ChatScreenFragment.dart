@@ -1,95 +1,46 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:messageflow/Adapter/ChatAdapter.dart';
+import 'package:messageflow/Models/ChatConversation.dart';
 import 'package:messageflow/Screens/ConversationScreen.dart';
 
 class ChatScreenFragment extends StatefulWidget {
   const ChatScreenFragment({
     super.key,
     this.searchQuery = '',
+    this.initialTab = 0,
+    this.createdGroups = const [],
+    this.onTabChanged,
   });
 
   final String searchQuery;
+  final int initialTab;
+  final List<ChatConversation> createdGroups;
+  final ValueChanged<int>? onTabChanged;
 
   @override
   State<ChatScreenFragment> createState() => _ChatScreenFragmentState();
 }
 
 class _ChatScreenFragmentState extends State<ChatScreenFragment> {
-  int _selectedTab = 0;
+  late int _selectedTab;
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _conversationsStream;
 
-  static const List<ChatConversation> _chats = [
-    ChatConversation(
-      name: 'David Wayne',
-      message: 'Thanks a bunch! Have a great day! 😊',
-      time: '10:25',
-      date: 'Today',
-      unread: 5,
-      initials: 'DW',
-      color: Color(0xFFE9C8B7),
-    ),
-    ChatConversation(
-      name: 'Edward Davidson',
-      message: 'Great, thanks so much! 👋',
-      time: '22:20',
-      date: '09/05',
-      unread: 12,
-      initials: 'ED',
-      color: Color(0xFFD8E3C5),
-    ),
-    ChatConversation(
-      name: 'Angela Kelly',
-      message: 'Appreciate it! See you soon! 🚀',
-      time: '10:45',
-      date: '08/05',
-      unread: 1,
-      initials: 'AK',
-      color: Color(0xFFE8D2D0),
-    ),
-    ChatConversation(
-      name: 'Jean Dare',
-      message: 'Hooray! 🎉',
-      time: '20:10',
-      date: '05/05',
-      unread: 0,
-      initials: 'JD',
-      color: Color(0xFFD6E3E4),
-    ),
-    ChatConversation(
-      name: 'Dennis Borer',
-      message: 'Your order has been successfully delivered',
-      time: '17:02',
-      date: '05/05',
-      unread: 0,
-      initials: 'DB',
-      color: Color(0xFFE7DCCB),
-    ),
-    ChatConversation(
-      name: 'Cayla Rath',
-      message: 'See you soon!',
-      time: '11:20',
-      date: '05/05',
-      unread: 0,
-      initials: 'CR',
-      color: Color(0xFFD9D6E9),
-    ),
-    ChatConversation(
-      name: 'Erin Turcotte',
-      message: "I'm ready to drop off your delivery 👍",
-      time: '19:35',
-      date: '02/05',
-      unread: 0,
-      initials: 'ET',
-      color: Color(0xFFE7D0BC),
-    ),
-    ChatConversation(
-      name: 'Rodolfo Walter',
-      message: 'Appreciate it! Hope you enjoy it!',
-      time: '07:55',
-      date: '01/05',
-      unread: 0,
-      initials: 'RW',
-      color: Color(0xFFD5E2D9),
-    ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _selectedTab = widget.initialTab;
+    _conversationsStream = ChatAdapter().watchConversations();
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatScreenFragment oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialTab != widget.initialTab) {
+      _selectedTab = widget.initialTab;
+    }
+  }
 
   static const List<ChatConversation> _groups = [
     ChatConversation(
@@ -146,12 +97,7 @@ class _ChatScreenFragmentState extends State<ChatScreenFragment> {
 
   @override
   Widget build(BuildContext context) {
-    final source = _selectedTab == 0 ? _chats : _groups;
     final query = widget.searchQuery.trim().toLowerCase();
-    final conversations = source.where((conversation) {
-      return conversation.name.toLowerCase().contains(query) ||
-          conversation.message.toLowerCase().contains(query);
-    }).toList();
 
     return Scaffold(
       backgroundColor: const Color(0xFFF1F7FC),
@@ -168,27 +114,146 @@ class _ChatScreenFragmentState extends State<ChatScreenFragment> {
                 borderRadius: BorderRadius.circular(16),
               ),
               clipBehavior: Clip.antiAlias,
-              child: conversations.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'No conversations found',
-                        style: TextStyle(color: Color(0xFF7C8795)),
-                      ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      itemCount: conversations.length,
-                      itemBuilder: (context, index) {
-                        return _buildConversationTile(
-                          context,
-                          conversations[index],
-                        );
-                      },
-                    ),
+              child: _selectedTab == 0
+                  ? _buildChatList(query)
+                  : _buildGroupList(query),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildChatList(String query) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _conversationsStream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'Could not load your chats. Publish the latest Firestore rules and try again.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Color(0xFF7C8795), height: 1.4),
+              ),
+            ),
+          );
+        }
+        if (!snapshot.hasData) {
+          return const Center(
+            child: CircularProgressIndicator(color: Color(0xFF1764B1)),
+          );
+        }
+
+        final conversations = snapshot.data!.docs
+            .map(_conversationFromDocument)
+            .where((conversation) {
+              return conversation.name.toLowerCase().contains(query) ||
+                  conversation.message.toLowerCase().contains(query);
+            })
+            .toList()
+          ..sort((first, second) {
+            return (second.lastMessageAt ?? DateTime.fromMillisecondsSinceEpoch(0))
+                .compareTo(
+              first.lastMessageAt ?? DateTime.fromMillisecondsSinceEpoch(0),
+            );
+          });
+
+        if (conversations.isEmpty) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                query.isEmpty
+                    ? 'No chats yet. Open an accepted friend to start chatting.'
+                    : 'No conversations found',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Color(0xFF7C8795)),
+              ),
+            ),
+          );
+        }
+        return _buildConversationList(conversations);
+      },
+    );
+  }
+
+  ChatConversation _conversationFromDocument(
+    QueryDocumentSnapshot<Map<String, dynamic>> document,
+  ) {
+    final data = document.data();
+    final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final memberUids = List<String>.from(data['memberUids'] as List? ?? const []);
+    final peerUid = memberUids.firstWhere(
+      (uid) => uid != currentUid,
+      orElse: () => '',
+    );
+    final names = Map<String, dynamic>.from(data['memberNames'] as Map? ?? const {});
+    final name = (names[peerUid] as String? ?? 'Message Flow user').trim();
+    final timestamp = data['lastMessageAt'];
+    final lastMessageAt = timestamp is Timestamp ? timestamp.toDate() : null;
+    final message = (data['lastMessage'] as String? ?? '').trim();
+    final initials = name
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .take(2)
+        .map((part) => part.substring(0, 1).toUpperCase())
+        .join();
+    return ChatConversation(
+      name: name,
+      message: message.isEmpty ? 'Start a conversation' : message,
+      time: lastMessageAt == null
+          ? ''
+          : TimeOfDay.fromDateTime(lastMessageAt).format(context),
+      date: lastMessageAt == null
+          ? ''
+          : DateUtils.isSameDay(lastMessageAt, DateTime.now())
+          ? 'Today'
+          : '${lastMessageAt.day.toString().padLeft(2, '0')}/${lastMessageAt.month.toString().padLeft(2, '0')}',
+      unread: 0,
+      initials: initials.isEmpty ? '?' : initials,
+      color: _avatarColors[peerUid.hashCode.abs() % _avatarColors.length],
+      conversationId: document.id,
+      peerUid: peerUid,
+      lastMessageAt: lastMessageAt,
+    );
+  }
+
+  static const List<Color> _avatarColors = [
+    Color(0xFFE9C8B7),
+    Color(0xFFD8E3C5),
+    Color(0xFFE8D2D0),
+    Color(0xFFD6E3E4),
+    Color(0xFFE7DCCB),
+    Color(0xFFD9D6E9),
+    Color(0xFFE7D0BC),
+    Color(0xFFD5E2D9),
+  ];
+
+  Widget _buildGroupList(String query) {
+    final conversations = [..._groups, ...widget.createdGroups].where((item) {
+      return item.name.toLowerCase().contains(query) ||
+          item.message.toLowerCase().contains(query);
+    }).toList();
+    if (conversations.isEmpty) {
+      return const Center(
+        child: Text(
+          'No conversations found',
+          style: TextStyle(color: Color(0xFF7C8795)),
+        ),
+      );
+    }
+    return _buildConversationList(conversations);
+  }
+
+  Widget _buildConversationList(List<ChatConversation> conversations) {
+    return ListView.builder(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      itemCount: conversations.length,
+      itemBuilder: (context, index) {
+        return _buildConversationTile(context, conversations[index]);
+      },
     );
   }
 
@@ -212,11 +277,13 @@ class _ChatScreenFragmentState extends State<ChatScreenFragment> {
 
   Widget _switcherButton(String title, int index) {
     final selected = _selectedTab == index;
-
     return Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(9),
-        onTap: () => setState(() => _selectedTab = index),
+        onTap: () {
+          setState(() => _selectedTab = index);
+          widget.onTabChanged?.call(index);
+        },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           alignment: Alignment.center,
@@ -263,6 +330,8 @@ class _ChatScreenFragmentState extends State<ChatScreenFragment> {
                   initials: conversation.initials,
                   avatarColor: conversation.color,
                   isGroup: conversation.isGroup,
+                  peerUid: conversation.peerUid,
+                  conversationId: conversation.conversationId,
                 ),
               ),
             );
@@ -304,10 +373,7 @@ class _ChatScreenFragmentState extends State<ChatScreenFragment> {
               conversation.message,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Color(0xFF858BA0),
-                fontSize: 11,
-              ),
+              style: const TextStyle(color: Color(0xFF858BA0), fontSize: 11),
             ),
           ),
           trailing: _conversationMeta(conversation),
@@ -331,18 +397,12 @@ class _ChatScreenFragmentState extends State<ChatScreenFragment> {
         children: [
           Text(
             conversation.time,
-            style: const TextStyle(
-              color: Color(0xFF53657A),
-              fontSize: 9,
-            ),
+            style: const TextStyle(color: Color(0xFF53657A), fontSize: 9),
           ),
           const SizedBox(height: 3),
           Text(
             conversation.date,
-            style: const TextStyle(
-              color: Color(0xFF8792A0),
-              fontSize: 8,
-            ),
+            style: const TextStyle(color: Color(0xFF8792A0), fontSize: 8),
           ),
           if (conversation.unread > 0) ...[
             const SizedBox(height: 4),
@@ -368,26 +428,4 @@ class _ChatScreenFragmentState extends State<ChatScreenFragment> {
       ),
     );
   }
-}
-
-class ChatConversation {
-  const ChatConversation({
-    required this.name,
-    required this.message,
-    required this.time,
-    required this.date,
-    required this.unread,
-    required this.initials,
-    required this.color,
-    this.isGroup = false,
-  });
-
-  final String name;
-  final String message;
-  final String time;
-  final String date;
-  final int unread;
-  final String initials;
-  final Color color;
-  final bool isGroup;
 }
